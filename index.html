@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diario della Pressione</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.0/jspdf.plugin.autotable.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f4f6f9;
+    color: #2c3e50;
+    padding: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 16px; color: #1a4d7a; }
+  h2 { font-size: 1.1rem; margin-bottom: 12px; color: #1a4d7a; }
+  .card {
+    background: #fff;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+    border: 2px solid #2a7ab0;
+    box-shadow:
+      0 0 8px rgba(42, 122, 176, 0.6),
+      0 0 18px rgba(42, 122, 176, 0.4),
+      0 0 32px rgba(42, 122, 176, 0.25);
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: #555; }
+  button, input, textarea, select {
+    font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  input, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccd;
+    border-radius: 6px;
+    font-size: 1rem;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus { outline: none; border-color: #2a7ab0; }
+  textarea { min-height: 50px; resize: vertical; grid-column: 1 / -1; }
+  button {
+    background: #2a7ab0;
+    color: #fff;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  button:hover { background: #1f5d87; }
+  button.secondary { background: #6c7a89; }
+  button.secondary:hover { background: #54616e; }
+  button.danger { background: #c0392b; padding: 5px 10px; font-size: 0.85rem; }
+  button.danger:hover { background: #962d22; }
+  button.edit { background: #e67e22; padding: 5px 10px; font-size: 0.85rem; }
+  button.edit:hover { background: #b8651a; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: end;
+    margin-bottom: 12px;
+  }
+  .filters > div { flex: 1; min-width: 130px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .stat {
+    background: #eef4fa;
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .stat-label { font-size: 0.8rem; color: #666; margin-bottom: 3px; }
+  .stat-value { font-size: 1.3rem; font-weight: 600; color: #1a4d7a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  th, td {
+    padding: 8px 6px;
+    text-align: left;
+    border-bottom: 1px solid #eaeaea;
+  }
+  th { background: #f0f4f8; font-weight: 600; font-size: 0.85rem; }
+  .badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #fff;
+  }
+  .badge-low { background: #3498db; }
+  .badge-normal { background: #27ae60; }
+  .badge-elevated { background: #f39c12; }
+  .badge-high1 { background: #e67e22; }
+  .badge-high2 { background: #c0392b; }
+  .badge-crisis { background: #7d1f15; }
+  .table-wrap { overflow-x: auto; }
+  .empty { text-align: center; padding: 24px; color: #888; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 0.8rem; }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  #chart-container { position: relative; height: 300px; }
+  @media (max-width: 600px) {
+    body { padding: 10px; }
+    h1 { font-size: 1.3rem; }
+    th, td { padding: 6px 4px; font-size: 0.82rem; }
+    .note-cell { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+
+<h1>🩺 Diario della Pressione</h1>
+
+<div class="card">
+  <h2 id="form-title">Nuova misurazione</h2>
+  <form id="bp-form">
+    <div class="form-grid">
+      <div>
+        <label for="datetime">Data e ora</label>
+        <input type="datetime-local" id="datetime" required>
+      </div>
+      <div>
+        <label for="sistolica">Sistolica (max)</label>
+        <input type="number" id="sistolica" min="50" max="300" required>
+      </div>
+      <div>
+        <label for="diastolica">Diastolica (min)</label>
+        <input type="number" id="diastolica" min="30" max="200" required>
+      </div>
+      <div>
+        <label for="battiti">Battiti (bpm)</label>
+        <input type="number" id="battiti" min="30" max="220" required>
+      </div>
+      <div style="grid-column: 1 / -1;">
+        <label for="note">Note (opzionale)</label>
+        <textarea id="note" placeholder="Es. dopo pranzo, sotto sforzo, farmaco assunto..."></textarea>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" id="submit-btn">Salva misurazione</button>
+      <button type="button" class="secondary" id="cancel-edit" style="display:none;">Annulla modifica</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Misurazioni</h2>
+  <div class="table-wrap">
+    <table id="measurements-table">
+      <thead>
+        <tr>
+          <th>Data/Ora</th>
+          <th>Sist.</th>
+          <th>Diast.</th>
+          <th>BPM</th>
+          <th>Categoria</th>
+          <th>Note</th>
+          <th>Azioni</th>
+        </tr>
+      </thead>
+      <tbody id="measurements-body"></tbody>
+    </table>
+    <div class="empty" id="empty-msg" style="display:none;">Nessuna misurazione registrata.</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Filtri ed esportazione</h2>
+  <div class="filters">
+    <div>
+      <label for="filter-from">Dal</label>
+      <input type="date" id="filter-from">
+    </div>
+    <div>
+      <label for="filter-to">Al</label>
+      <input type="date" id="filter-to">
+    </div>
+    <button type="button" class="secondary" id="reset-filter">Azzera filtri</button>
+    <button type="button" id="export-btn">📥 Esporta CSV</button>
+    <button type="button" id="export-pdf-btn">📄 Esporta PDF</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Statistiche</h2>
+  <div class="stats" id="stats"></div>
+</div>
+
+<div class="card">
+  <h2>Andamento</h2>
+  <div id="chart-container"><canvas id="chart"></canvas></div>
+  <div class="legend">
+    <span><span class="dot" style="background:#3498db"></span>Bassa</span>
+    <span><span class="dot" style="background:#27ae60"></span>Normale</span>
+    <span><span class="dot" style="background:#f39c12"></span>Normale-alta</span>
+    <span><span class="dot" style="background:#e67e22"></span>Ipert. Grado 1</span>
+    <span><span class="dot" style="background:#c0392b"></span>Ipert. Grado 2</span>
+    <span><span class="dot" style="background:#7d1f15"></span>Ipert. Grado 3</span>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'bp_measurements_v1';
+let measurements = [];
+let editingId = null;
+let chart = null;
+
+// ---------- categorizzazione (linee guida ESC/ESH) ----------
+function categorize(sis, dia) {
+  if (sis < 90 || dia < 60) return { label: 'Bassa', cls: 'badge-low', color: '#3498db' };
+  if (sis >= 180 || dia >= 110) return { label: 'Ipert. Grado 3', cls: 'badge-crisis', color: '#7d1f15' };
+  if (sis >= 160 || dia >= 100) return { label: 'Ipert. Grado 2', cls: 'badge-high2', color: '#c0392b' };
+  if (sis >= 140 || dia >= 90)  return { label: 'Ipert. Grado 1', cls: 'badge-high1', color: '#e67e22' };
+  if (sis >= 130 || dia >= 85)  return { label: 'Normale-alta', cls: 'badge-elevated', color: '#f39c12' };
+  if (sis >= 120 || dia >= 80)  return { label: 'Normale',      cls: 'badge-normal',   color: '#27ae60' };
+  return { label: 'Ottimale', cls: 'badge-normal', color: '#27ae60' };
+}
+
+// ---------- storage ----------
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    measurements = raw ? JSON.parse(raw) : [];
+  } catch (e) { measurements = []; }
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(measurements));
+}
+
+// ---------- form ----------
+function setNowDefault() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  document.getElementById('datetime').value = now.toISOString().slice(0,16);
+}
+
+document.getElementById('bp-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const data = {
+    id: editingId || Date.now().toString() + Math.random().toString(36).slice(2,7),
+    datetime: document.getElementById('datetime').value,
+    sistolica: parseInt(document.getElementById('sistolica').value, 10),
+    diastolica: parseInt(document.getElementById('diastolica').value, 10),
+    battiti: parseInt(document.getElementById('battiti').value, 10),
+    note: document.getElementById('note').value.trim()
+  };
+
+  if (data.sistolica <= data.diastolica) {
+    alert('La sistolica deve essere maggiore della diastolica. Controlla i valori.');
+    return;
+  }
+
+  if (editingId) {
+    const i = measurements.findIndex(m => m.id === editingId);
+    if (i >= 0) measurements[i] = data;
+    cancelEdit();
+  } else {
+    measurements.push(data);
+  }
+  save();
+  resetForm();
+  render();
+});
+
+document.getElementById('cancel-edit').addEventListener('click', cancelEdit);
+
+function resetForm() {
+  document.getElementById('bp-form').reset();
+  setNowDefault();
+}
+
+function cancelEdit() {
+  editingId = null;
+  document.getElementById('form-title').textContent = 'Nuova misurazione';
+  document.getElementById('submit-btn').textContent = 'Salva misurazione';
+  document.getElementById('cancel-edit').style.display = 'none';
+  resetForm();
+}
+
+function startEdit(id) {
+  const m = measurements.find(x => x.id === id);
+  if (!m) return;
+  editingId = id;
+  document.getElementById('datetime').value = m.datetime;
+  document.getElementById('sistolica').value = m.sistolica;
+  document.getElementById('diastolica').value = m.diastolica;
+  document.getElementById('battiti').value = m.battiti;
+  document.getElementById('note').value = m.note || '';
+  document.getElementById('form-title').textContent = 'Modifica misurazione';
+  document.getElementById('submit-btn').textContent = 'Aggiorna';
+  document.getElementById('cancel-edit').style.display = 'inline-block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function deleteMeasurement(id) {
+  if (!confirm('Vuoi davvero eliminare questa misurazione?')) return;
+  measurements = measurements.filter(m => m.id !== id);
+  save();
+  if (editingId === id) cancelEdit();
+  render();
+}
+
+// ---------- filtri ----------
+function getFiltered() {
+  const from = document.getElementById('filter-from').value;
+  const to = document.getElementById('filter-to').value;
+  return measurements.filter(m => {
+    const d = m.datetime.slice(0,10);
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    return true;
+  }).sort((a,b) => a.datetime.localeCompare(b.datetime));
+}
+
+document.getElementById('filter-from').addEventListener('change', render);
+document.getElementById('filter-to').addEventListener('change', render);
+document.getElementById('reset-filter').addEventListener('click', () => {
+  document.getElementById('filter-from').value = '';
+  document.getElementById('filter-to').value = '';
+  render();
+});
+
+// ---------- esportazione CSV ----------
+document.getElementById('export-btn').addEventListener('click', () => {
+  const data = getFiltered();
+  if (data.length === 0) { alert('Nessuna misurazione da esportare.'); return; }
+  const header = ['Data/Ora','Sistolica','Diastolica','Battiti','Categoria','Note'];
+  const rows = data.map(m => {
+    const cat = categorize(m.sistolica, m.diastolica).label;
+    const dt = m.datetime.replace('T',' ');
+    const note = (m.note || '').replace(/"/g,'""');
+    return [dt, m.sistolica, m.diastolica, m.battiti, cat, `"${note}"`].join(',');
+  });
+  const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pressione_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+// ---------- esportazione PDF ----------
+document.getElementById('export-pdf-btn').addEventListener('click', () => {
+  const data = getFiltered();
+  if (data.length === 0) { alert('Nessuna misurazione da esportare.'); return; }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  // intestazione
+  doc.setFontSize(18);
+  doc.setTextColor(26, 77, 122);
+  doc.text('Diario della Pressione', pageWidth / 2, 18, { align: 'center' });
+
+  doc.setFontSize(10);
+  doc.setTextColor(80, 80, 80);
+  const oggi = new Date().toLocaleDateString('it-IT', { day:'2-digit', month:'long', year:'numeric' });
+  doc.text(`Report generato il ${oggi}`, pageWidth / 2, 25, { align: 'center' });
+
+  // periodo filtrato
+  const from = document.getElementById('filter-from').value;
+  const to = document.getElementById('filter-to').value;
+  let periodo = `Misurazioni totali: ${data.length}`;
+  if (from || to) {
+    const fmt = s => s ? new Date(s).toLocaleDateString('it-IT') : '...';
+    periodo += `   |   Periodo: ${fmt(from)} – ${fmt(to)}`;
+  }
+  doc.setFontSize(9);
+  doc.text(periodo, pageWidth / 2, 31, { align: 'center' });
+
+  // statistiche
+  const sis = data.map(m => m.sistolica);
+  const dia = data.map(m => m.diastolica);
+  const bpm = data.map(m => m.battiti);
+  const avg = arr => Math.round(arr.reduce((a,b)=>a+b,0)/arr.length);
+
+  doc.setFontSize(11);
+  doc.setTextColor(26, 77, 122);
+  doc.text('Statistiche', 14, 42);
+
+  doc.autoTable({
+    startY: 45,
+    theme: 'grid',
+    styles: { fontSize: 9, cellPadding: 3 },
+    headStyles: { fillColor: [42, 122, 176], textColor: 255 },
+    head: [['', 'Media', 'Minima', 'Massima']],
+    body: [
+      ['Sistolica',  avg(sis), Math.min(...sis), Math.max(...sis)],
+      ['Diastolica', avg(dia), Math.min(...dia), Math.max(...dia)],
+      ['Battiti',    avg(bpm), Math.min(...bpm), Math.max(...bpm)]
+    ]
+  });
+
+  // tabella misurazioni
+  const startY = doc.lastAutoTable.finalY + 8;
+  doc.setFontSize(11);
+  doc.setTextColor(26, 77, 122);
+  doc.text('Misurazioni', 14, startY);
+
+  // colori per le categorie (RGB)
+  const catColors = {
+    'Bassa':           [52, 152, 219],
+    'Ottimale':        [39, 174, 96],
+    'Normale':         [39, 174, 96],
+    'Normale-alta':    [243, 156, 18],
+    'Ipert. Grado 1':  [230, 126, 34],
+    'Ipert. Grado 2':  [192, 57, 43],
+    'Ipert. Grado 3':  [125, 31, 21]
+  };
+
+  const rows = [...data].reverse().map(m => {
+    const cat = categorize(m.sistolica, m.diastolica);
+    const dt = new Date(m.datetime).toLocaleString('it-IT', {
+      day:'2-digit', month:'2-digit', year:'2-digit',
+      hour:'2-digit', minute:'2-digit'
+    });
+    return [dt, m.sistolica, m.diastolica, m.battiti, cat.label, m.note || ''];
+  });
+
+  doc.autoTable({
+    startY: startY + 3,
+    theme: 'striped',
+    styles: { fontSize: 8, cellPadding: 2 },
+    headStyles: { fillColor: [42, 122, 176], textColor: 255 },
+    head: [['Data/Ora', 'Sist.', 'Diast.', 'BPM', 'Categoria', 'Note']],
+    body: rows,
+    columnStyles: {
+      0: { cellWidth: 32 },
+      1: { cellWidth: 14, halign: 'center' },
+      2: { cellWidth: 14, halign: 'center' },
+      3: { cellWidth: 14, halign: 'center' },
+      4: { cellWidth: 32 },
+      5: { cellWidth: 'auto' }
+    },
+    didParseCell: function(d) {
+      if (d.section === 'body' && d.column.index === 4) {
+        const c = catColors[d.cell.raw];
+        if (c) {
+          d.cell.styles.fillColor = c;
+          d.cell.styles.textColor = 255;
+          d.cell.styles.fontStyle = 'bold';
+        }
+      }
+    }
+  });
+
+  // piè di pagina con numero pagina
+  const totalPages = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    doc.text(
+      `Pagina ${i} di ${totalPages}`,
+      pageWidth / 2,
+      doc.internal.pageSize.getHeight() - 8,
+      { align: 'center' }
+    );
+  }
+
+  doc.save(`pressione_${new Date().toISOString().slice(0,10)}.pdf`);
+});
+
+// ---------- rendering ----------
+function renderStats(data) {
+  const div = document.getElementById('stats');
+  if (data.length === 0) {
+    div.innerHTML = '<div class="stat"><div class="stat-label">Nessun dato nel periodo selezionato</div></div>';
+    return;
+  }
+  const sis = data.map(m => m.sistolica);
+  const dia = data.map(m => m.diastolica);
+  const bpm = data.map(m => m.battiti);
+  const avg = arr => Math.round(arr.reduce((a,b)=>a+b,0)/arr.length);
+  div.innerHTML = `
+    <div class="stat"><div class="stat-label">Misurazioni</div><div class="stat-value">${data.length}</div></div>
+    <div class="stat"><div class="stat-label">Sistolica (media)</div><div class="stat-value">${avg(sis)}</div></div>
+    <div class="stat"><div class="stat-label">Diastolica (media)</div><div class="stat-value">${avg(dia)}</div></div>
+    <div class="stat"><div class="stat-label">Battiti (media)</div><div class="stat-value">${avg(bpm)}</div></div>
+    <div class="stat"><div class="stat-label">Sist. min / max</div><div class="stat-value">${Math.min(...sis)} / ${Math.max(...sis)}</div></div>
+    <div class="stat"><div class="stat-label">Diast. min / max</div><div class="stat-value">${Math.min(...dia)} / ${Math.max(...dia)}</div></div>
+  `;
+}
+
+function renderTable(data) {
+  const tbody = document.getElementById('measurements-body');
+  const empty = document.getElementById('empty-msg');
+  const reversed = [...data].reverse();
+  if (reversed.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  tbody.innerHTML = reversed.map(m => {
+    const cat = categorize(m.sistolica, m.diastolica);
+    const dt = new Date(m.datetime).toLocaleString('it-IT', {
+      day:'2-digit', month:'2-digit', year:'2-digit',
+      hour:'2-digit', minute:'2-digit'
+    });
+    const safeNote = (m.note || '').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return `<tr>
+      <td>${dt}</td>
+      <td>${m.sistolica}</td>
+      <td>${m.diastolica}</td>
+      <td>${m.battiti}</td>
+      <td><span class="badge ${cat.cls}">${cat.label}</span></td>
+      <td class="note-cell" title="${safeNote}">${safeNote}</td>
+      <td>
+        <button class="edit" onclick="startEdit('${m.id}')">✏️</button>
+        <button class="danger" onclick="deleteMeasurement('${m.id}')">🗑️</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderChart(data) {
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chart) chart.destroy();
+  if (data.length === 0) return;
+  const labels = data.map(m => new Date(m.datetime).toLocaleDateString('it-IT', {day:'2-digit',month:'2-digit'}) + ' ' + new Date(m.datetime).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}));
+  const sisData = data.map(m => m.sistolica);
+  const diaData = data.map(m => m.diastolica);
+  const bpmData = data.map(m => m.battiti);
+  const sisColors = data.map(m => categorize(m.sistolica, m.diastolica).color);
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Sistolica',
+          data: sisData,
+          borderColor: '#c0392b',
+          backgroundColor: 'rgba(192,57,43,0.1)',
+          tension: 0.3,
+          pointBackgroundColor: sisColors,
+          pointRadius: 5
+        },
+        {
+          label: 'Diastolica',
+          data: diaData,
+          borderColor: '#2a7ab0',
+          backgroundColor: 'rgba(42,122,176,0.1)',
+          tension: 0.3,
+          pointRadius: 4
+        },
+        {
+          label: 'Battiti',
+          data: bpmData,
+          borderColor: '#27ae60',
+          backgroundColor: 'rgba(39,174,96,0.1)',
+          tension: 0.3,
+          pointRadius: 3,
+          borderDash: [5,5]
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: { y: { beginAtZero: false } }
+    }
+  });
+}
+
+function render() {
+  const data = getFiltered();
+  renderStats(data);
+  renderTable(data);
+  renderChart(data);
+}
+
+// ---------- avvio ----------
+load();
+setNowDefault();
+render();
+</script>
+</body>
+</html>
